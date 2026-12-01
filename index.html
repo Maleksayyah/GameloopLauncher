@@ -109,6 +109,38 @@
       color: var(--gold);
       margin-bottom: 10px;
       letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .shield-badge {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--muted);
+    }
+
+    .shield-badge.running {
+      color: var(--emerald);
+      border-color: rgba(40, 215, 120, 0.45);
+      background: rgba(40, 215, 120, 0.14);
+    }
+
+    .shield-badge.paused {
+      color: var(--amber);
+      border-color: var(--border-gold);
+      background: rgba(245, 185, 35, 0.14);
+    }
+
+    .shield-badge.stopped {
+      color: #ff8ea1;
+      border-color: rgba(255, 59, 92, 0.45);
+      background: rgba(255, 59, 92, 0.14);
     }
 
     .guest-hero {
@@ -504,7 +536,7 @@
         </div>
 
         <section id="tabEmulator" class="card">
-          <div class="card-title">Emulator Settings</div>
+          <div class="card-title"><span>Emulator Settings</span></div>
           <div class="field-grid">
             <label class="field">
               Engine
@@ -602,7 +634,7 @@
           </div>
 
           <div class="pwd-change-box">
-            <div class="card-title" style="margin-bottom:2px;">Change Admin Password</div>
+            <div class="card-title" style="margin-bottom:2px;"><span>Change Admin Password</span></div>
             <div class="field-grid">
               <label class="field">
                 New Password
@@ -622,22 +654,28 @@
         </section>
 
         <section id="tabShield" class="card hidden">
-          <div class="card-title">GameLoop Shield</div>
+          <div class="card-title">
+            <span>GameLoop Shield</span>
+            <span class="shield-badge stopped" id="shieldStateBadge">STOPPED</span>
+          </div>
           <div class="stats-grid">
-            <div class="stat-box"><span>Active</span><strong id="stActive">false</strong></div>
+            <div class="stat-box"><span>Status</span><strong id="stShieldState">STOPPED</strong></div>
             <div class="stat-box"><span>Running</span><strong id="stRunning">false</strong></div>
             <div class="stat-box"><span>Startup</span><strong id="stStartup">false</strong></div>
             <div class="stat-box"><span>Block Flag</span><strong id="stHosts">false</strong></div>
           </div>
           <div class="btn-row" style="margin-bottom:8px;">
+            <button class="btn btn-gold" id="btnShieldMode" type="button">Shield: Enable</button>
             <button class="btn btn-green" id="btnToggleShield" type="button">Pause / Resume</button>
-            <button class="btn" id="btnToggleHosts" type="button">Toggle Block Flag</button>
           </div>
-          <button class="btn btn-red" id="btnRemoveStartup" type="button">Remove Startup</button>
+          <div class="btn-row" style="margin-bottom:8px;">
+            <button class="btn" id="btnToggleHosts" type="button">Toggle Block Flag</button>
+            <button class="btn btn-red" id="btnRemoveStartup" type="button">Remove Startup</button>
+          </div>
         </section>
 
         <section id="tabPaths" class="card hidden">
-          <div class="card-title">Paths &amp; Registry</div>
+          <div class="card-title"><span>Paths &amp; Registry</span></div>
           <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:10px;">
             <label class="field">
               Game Folder
@@ -672,7 +710,7 @@
   <!-- PASSWORD MODAL FOR ADMIN -->
   <div id="adminPasswordModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <div class="card-title" style="margin-bottom:0;">Admin Password Required</div>
+      <div class="card-title" style="margin-bottom:0;"><span>Admin Password Required</span></div>
       <p style="font-size:12px; color:var(--muted);">Enter Admin password to open settings and shield tools.</p>
       <input type="password" id="adminPwdInput" placeholder="Enter password" autocomplete="off" />
       <div id="adminPwdError" style="font-size:11px; color:var(--red); display:none;">Incorrect password.</div>
@@ -708,6 +746,7 @@
         resolution: "1920x1080"
       },
       shield: {
+        state: "STOPPED",
         active: false,
         blockedUpdates: 0,
         processRunning: false,
@@ -758,6 +797,35 @@
     function updateCustomModelVisibility() {
       const showCustom = isCustomModelSelection(byId("emuModel").value);
       byId("customModelBox").classList.toggle("hidden", !showCustom);
+    }
+
+    function resolveShieldLabel(s) {
+      if (s && typeof s.state === "string" && s.state.trim()) {
+        return s.state.trim().toUpperCase();
+      }
+      if (s && s.processRunning && !s.active) return "PAUSED";
+      if (s && s.active) return "RUNNING";
+      return "STOPPED";
+    }
+
+    function renderShieldUI(s) {
+      const label = resolveShieldLabel(s);
+      const badge = byId("shieldStateBadge");
+      badge.textContent = label;
+      badge.classList.remove("running", "paused", "stopped");
+      if (label === "RUNNING") badge.classList.add("running");
+      else if (label === "PAUSED") badge.classList.add("paused");
+      else badge.classList.add("stopped");
+
+      byId("stShieldState").textContent = label;
+      byId("stRunning").textContent = String(!!s.processRunning);
+      byId("stStartup").textContent = String(!!s.autoStartEnabled);
+      byId("stHosts").textContent = String(!!s.hostsBlocked);
+
+      const shieldBtn = byId("btnShieldMode");
+      shieldBtn.textContent = (s.processRunning && s.autoStartEnabled)
+        ? "Shield: Disable"
+        : "Shield: Enable";
     }
 
     function loadLocalState() {
@@ -840,11 +908,7 @@
       byId("pathAssistant").value = state.config.paths.assistant;
       byId("pathDownload").value = state.config.paths.download;
 
-      const s = state.config.shield;
-      byId("stActive").textContent = String(!!s.active);
-      byId("stRunning").textContent = String(!!s.processRunning);
-      byId("stStartup").textContent = String(!!s.autoStartEnabled);
-      byId("stHosts").textContent = String(!!s.hostsBlocked);
+      renderShieldUI(state.config.shield || defaultConfig().shield);
     }
 
     function postToHost(type, extra = {}) {
@@ -989,6 +1053,7 @@
       byId("btnClearCache").addEventListener("click", () => postToHost("CLEAR_SHADER_CACHE"));
       byId("btnResetControls").addEventListener("click", () => postToHost("RESET_DEFAULT_CONFIG"));
 
+      byId("btnShieldMode").addEventListener("click", () => postToHost("BG_SHIELD"));
       byId("btnToggleShield").addEventListener("click", () => postToHost("TOGGLE_SHIELD"));
       byId("btnToggleHosts").addEventListener("click", () => postToHost("TOGGLE_HOSTS_FW"));
       byId("btnRemoveStartup").addEventListener("click", () => postToHost("REMOVE_SHIELD_STARTUP"));
