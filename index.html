@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GameLoop Telemetry Console</title>
+  <style>
+    :root {
+      --canvas: #060a10;
+      --panel: #0c131d;
+      --card: #111b29;
+      --card-hover: #162234;
+      --field: #080d14;
+      --line: rgba(148, 163, 184, 0.14);
+      --line-bright: rgba(56, 189, 248, 0.45);
+      --accent: #0ea5e9;
+      --accent-glow: rgba(14, 165, 233, 0.22);
+      --cyan: #22d3ee;
+      --ok: #10b981;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --danger: #f43f5e;
+      --danger-bg: rgba(244, 63, 94, 0.14);
+      --text: #f8fafc;
+      --sub: #94a3b8;
+      --dim: #64748b;
+      --r-xl: 16px;
+      --r-lg: 12px;
+      --r-md: 9px;
+      --font-sans: "Segoe UI", "Cairo", Tahoma, sans-serif;
+      --font-code: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 85% 0%, rgba(14, 165, 233, 0.12), transparent 42%),
+        radial-gradient(circle at 15% 100%, rgba(16, 185, 129, 0.07), transparent 40%),
+        var(--canvas);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 12px;
+    }
+
+    .console {
+      max-width: 630px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Header Strip */
+    .header-strip {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sys-cluster {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .sys-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pulse-ring {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.16);
+    }
+
+    .hw-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      direction: ltr;
+      font-family: var(--font-code);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .hw-chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+
+    .hw-chip.c1 { color: var(--cyan); }
+    .hw-chip.c2 { color: var(--warn); }
+    .hw-chip.c3 { color: var(--ok); }
+
+    .auth-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+
+    .mode-tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .mode-tag.guest {
+      background: var(--danger-bg);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+
+    .mode-tag.admin {
+      background: var(--ok-bg);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .btn-ghost {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 4px 11px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    /* Guest Notice Bar */
+    .guest-banner {
+      background: rgba(244, 63, 94, 0.08);
+      border: 1px solid rgba(244, 63, 94, 0.28);
+      border-radius: var(--r-lg);
+      padding: 7px 12px;
+      font-size: 11.5px;
+      color: #fecdd3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .guest-banner.hidden {
+      display: none;
+    }
+
+    /* Segmented Tabs */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 5px;
+    }
+
+    .tab-item {
+      background: transparent;
+      color: var(--sub);
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+
+    .tab-item:hover {
+      color: var(--text);
+    }
+
+    .tab-item.active {
+      background: var(--accent-glow);
+      border-color: var(--line-bright);
+      color: var(--cyan);
+    }
+
+    /* Views */
+    .view {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* Surface Cards */
+    .surface {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .surface-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .surface-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .surface-code {
+      font-family: var(--font-code);
+      font-size: 10.5px;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.08);
+      border: 1px solid rgba(34, 211, 238, 0.22);
+      padding: 2px 8px;
+      border-radius: 6px;
+      direction: ltr;
+    }
+
+    /* Engine Selector */
+    .engine-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+    }
+
+    .engine-pill {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 8px 6px;
+      color: var(--sub);
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .engine-pill:hover:not(:disabled) {
+      background: var(--card-hover);
+      color: var(--text);
+    }
+
+    .engine-pill.active {
+      background: var(--accent-glow);
+      border-color: var(--line-bright);
+      color: var(--cyan);
+      box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.25);
+    }
+
+    /* Switch Rows */
+    .switch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .switch-row {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch-labels {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .switch-main {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .switch-sub {
+      font-family: var(--font-code);
+      font-size: 10px;
+      color: var(--dim);
+      direction: ltr;
+      text-align: right;
+    }
+
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .track {
+      position: absolute;
+      inset: 0;
+      background: #1e293b;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+
+    .track::before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #94a3b8;
+      transition: 0.2s;
+    }
+
+    .toggle input:checked + .track {
+      background: var(--accent);
+    }
+
+    .toggle input:checked + .track::before {
+      transform: translateX(16px);
+      background: #ffffff;
+    }
+
+    /* Inputs & Selects */
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .cols-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .input-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .input-box label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--sub);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .input-box label span {
+      font-family: var(--font-code);
+      color: var(--cyan);
+      font-size: 10.5px;
+    }
+
+    select, input[type="text"], input[type="password"] {
+      width: 100%;
+      background: var(--field);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 7px 9px;
+      font-family: var(--font-code);
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--cyan);
+    }
+
+    .model-bar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .model-chip {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 7px 10px;
+      color: var(--text);
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .model-chip:hover:not(:disabled) {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    /* Action Buttons */
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .act-btn {
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffffff;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .act-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .act-ok { background: #059669; border-color: #34d399; }
+    .act-warn { background: #d97706; border-color: #fbbf24; }
+    .act-danger { background: #be123c; border-color: #fb7185; }
+    .act-neutral { background: var(--card); border-color: var(--line); color: var(--text); }
+    .act-full { grid-column: 1 / -1; }
+
+    /* Shield Module */
+    .shield-box {
+      border-radius: var(--r-lg);
+      padding: 13px;
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      background: var(--danger-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .shield-box.armed {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: var(--ok-bg);
+    }
+
+    .shield-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .shield-eyebrow {
+      font-family: var(--font-code);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--cyan);
+      direction: ltr;
+      text-align: right;
+    }
+
+    .shield-title {
+      font-family: var(--font-code);
+      font-size: 17px;
+      font-weight: 800;
+      color: #fda4af;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .shield-box.armed .shield-title {
+      color: #6ee7b7;
+    }
+
+    .shield-ar {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .shield-note {
+      font-size: 11px;
+      color: var(--sub);
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .kpi-title {
+      font-size: 11.5px;
+      color: var(--sub);
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .kpi-title span {
+      font-family: var(--font-code);
+      font-size: 10px;
+      color: var(--cyan);
+    }
+
+    .kpi-num {
+      font-family: var(--font-code);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--cyan);
+      direction: ltr;
+      text-align: right;
+    }
+
+    .kpi-state {
+      font-family: var(--font-code);
+      font-size: 16px;
+      font-weight: 800;
+      color: #fda4af;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .kpi-state.armed {
+      color: #6ee7b7;
+    }
+
+    .kpi-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ok);
+    }
+
+    .check-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .check-line {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .pill-err, .pill-ok {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .pill-err { background: var(--danger-bg); color: #fda4af; }
+    .pill-ok { background: var(--ok-bg); color: #6ee7b7; }
+
+    /* Paths Module */
+    .path-pair {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-pick {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 7px 8px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-pick:hover:not(:disabled) {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .reg-tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: #6ee7b7;
+    }
+
+    /* Lock State */
+    .is-locked {
+      opacity: 0.5;
+      pointer-events: none;
+      cursor: not-allowed !important;
+    }
+
+    /* Footer */
+    .footer-bar {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--sub);
+    }
+
+    .footer-code {
+      font-family: var(--font-code);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 12, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 99;
+    }
+
+    .modal-bg.open { display: flex; }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 350px;
+      background: var(--panel);
+      border: 1px solid var(--line-bright);
+      border-radius: var(--r-xl);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-panel h3 {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--cyan);
+    }
+
+    .modal-panel p {
+      font-size: 12px;
+      color: var(--sub);
+    }
+
+    .modal-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .engine-row { grid-template-columns: repeat(3, 1fr); }
+      .switch-grid, .cols-3, .cols-2, .action-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="console">
+    <!-- Top Header -->
+    <header class="header-strip">
+      <div class="sys-cluster">
+        <div class="sys-title">
+          <span class="pulse-ring"></span>
+          <span>GameLoop Console</span>
+        </div>
+        <div class="hw-strip" id="hwStrip">
+          <span class="hw-chip c1">12th Gen i7-12700</span>
+          <span class="hw-chip c2">16GB</span>
+          <span class="hw-chip c3">GTX 1050 Ti 4GB</span>
+        </div>
+      </div>
+
+      <div class="auth-cluster">
+        <span id="roleBadge" class="mode-tag guest">GUEST • LOCKED</span>
+        <button type="button" id="roleToggleBtn" class="btn-ghost">دخول الأدمن</button>
+      </div>
+    </header>
+
+    <!-- Guest Lock Notice -->
+    <div id="guestBanner" class="guest-banner">
+      <span>وضع الضيف مفعّل: الإعدادات محمّلة من AppConfig ولا يمكن تغييرها إلا عبر الأدمن.</span>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="tab-bar" role="tablist">
+      <button type="button" class="tab-item" data-tab="paths">المسارات والريجستري</button>
+      <button type="button" class="tab-item" data-tab="shield">GameLoop Shield</button>
+      <button type="button" class="tab-item active" data-tab="emulator">إعدادات المحاكي</button>
+    </nav>
+
+    <!-- TAB 1: EMULATOR -->
+    <section id="view-emulator" class="view active">
+      <div class="surface">
+        <div class="surface-top">
+          <span class="surface-title">محرك الجرافيك</span>
+          <span class="surface-code">Rendering Engine</span>
+        </div>
+        <div class="engine-row" id="engineGroup">
+          <button type="button" class="engine-pill lockable" data-engine="DirectX+">DirectX+</button>
+          <button type="button" class="engine-pill lockable active" data-engine="DirectX">DirectX</button>
+          <button type="button" class="engine-pill lockable" data-engine="OpenGL+">OpenGL+</button>
+          <button type="button" class="engine-pill lockable" data-engine="OpenGL">OpenGL</button>
+          <button type="button" class="engine-pill lockable" data-engine="Auto">Auto</button>
+        </div>
+      </div>
+
+      <div class="surface">
+        <div class="surface-top">
+          <span class="surface-title">الأداء والكاش</span>
+          <span class="surface-code">Cache & Render</span>
+        </div>
+        <div class="switch-grid">
+          <label class="switch-row lockable">
+            <div class="switch-labels">
+              <span class="switch-main">الكاش العالمي</span>
+              <span class="switch-sub">Global Cache</span>
+            </div>
+            <span class="toggle">
+              <input type="checkbox" id="optGlobalCache" checked />
+              <span class="track"></span>
+            </span>
+          </label>
+
+          <label class="switch-row lockable">
+            <div class="switch-labels">
+              <span class="switch-main">كاش الريندر</span>
+              <span class="switch-sub">Rendering Cache</span>
+            </div>
+            <span class="toggle">
+              <input type="checkbox" id="optRenderingCache" checked />
+              <span class="track"></span>
+            </span>
+          </label>
+
+          <label class="switch-row lockable">
+            <div class="switch-labels">
+              <span class="switch-main">تحسين الريندر</span>
+              <span class="switch-sub">Optimization</span>
+            </div>
+            <span class="toggle">
+              <input type="checkbox" id="optOptimization" checked />
+              <span class="track"></span>
+            </span>
+          </label>
+
+          <label class="switch-row lockable">
+            <div class="switch-labels">
+              <span class="switch-main">أولوية كارت الشاشة</span>
+              <span class="switch-sub">GPU Priority</span>
+            </div>
+            <span class="toggle">
+              <input type="checkbox" id="optGpuPriority" checked />
+              <span class="track"></span>
+            </span>
+          </label>
+
+          <label class="switch-row lockable" style="grid-column: 1 / -1;">
+            <div class="switch-labels">
+              <span class="switch-main">المزامنة الرأسية</span>
+              <span class="switch-sub">V-Sync</span>
+            </div>
+            <span class="toggle">
+              <input type="checkbox" id="optVsync" />
+              <span class="track"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="surface">
+        <div class="surface-top">
+          <span class="surface-title">الموارد وهوية الموبايل</span>
+          <span class="surface-code">Resources & Model</span>
+        </div>
+
+        <div class="cols-3">
+          <div class="input-box">
+            <label for="optAa">مانع التعرج <span>AA</span></label>
+            <select id="optAa" class="lockable">
+              <option value="Off" selected>Off</option>
+              <option value="2x">2x</option>
+              <option value="4x">4x</option>
+              <option value="8x">8x</option>
+            </select>
+          </div>
+
+          <div class="input-box">
+            <label for="optCpu">البروسيسور <span>CPU</span></label>
+            <select id="optCpu" class="lockable">
+              <option value="Auto">Auto</option>
+              <option value="2 Cores">2 Cores</option>
+              <option value="4 Cores" selected>4 Cores</option>
+              <option value="6 Cores">6 Cores</option>
+              <option value="8 Cores">8 Cores</option>
+            </select>
+          </div>
+
+          <div class="input-box">
+            <label for="optRam">الرامات <span>RAM</span></label>
+            <select id="optRam" class="lockable">
+              <option value="Auto" selected>Auto</option>
+              <option value="2048 MB">2048 MB</option>
+              <option value="4096 MB">4096 MB</option>
+              <option value="8192 MB">8192 MB</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="cols-3">
+          <div class="input-box">
+            <label for="optModel">نوع الجهاز <span>Model</span></label>
+            <select id="optModel" class="lockable">
+              <option value="ROG Phone 2" selected>ROG Phone 2</option>
+              <option value="ASUS_I001DA">ASUS_I001DA</option>
+              <option value="OnePlus 8 Pro">OnePlus 8 Pro</option>
+              <option value="Galaxy S21 Ultra">Galaxy S21 Ultra</option>
+            </select>
+          </div>
+
+          <div class="input-box">
+            <label for="optDpi">معدل <span>DPI</span></label>
+            <select id="optDpi" class="lockable">
+              <option value="160">160</option>
+              <option value="240">240</option>
+              <option value="320">320</option>
+              <option value="480" selected>480</option>
+            </select>
+          </div>
+
+          <div class="input-box">
+            <label for="optResolution">الدقة <span>Resolution</span></label>
+            <select id="optResolution" class="lockable">
+              <option value="1280 x 720">1280 x 720</option>
+              <option value="1600 x 900">1600 x 900</option>
+              <option value="1920 x 1080" selected>1920 x 1080</option>
+              <option value="2560 x 1440">2560 x 1440</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="model-bar">
+          <button type="button" class="model-chip lockable" data-preset="rog2">ROG Phone 2</button>
+          <button type="button" class="model-chip lockable" data-preset="asus">ASUS_I001DA</button>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button type="button" id="btnSaveManual" class="act-btn act-ok lockable">حفظ الإعدادات (يدوي)</button>
+        <button type="button" id="btnAutoCyber" class="act-btn act-warn lockable">إعدادات السايبر (تلقائي)</button>
+        <button type="button" id="btnClearShader" class="act-btn act-danger lockable">تصفير الشيدر والكاش</button>
+        <button type="button" id="btnResetControls" class="act-btn act-neutral lockable">إرجاع أزرار التحكم الأصلية</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: SHIELD -->
+    <section id="view-shield" class="view">
+      <div id="shieldBox" class="shield-box">
+        <div class="shield-meta">
+          <span class="shield-eyebrow">GAMELOOP SHIELD • ANTI-TAC CLEANER</span>
+          <span id="shieldTitle" class="shield-title">SHIELD PAUSED</span>
+          <span id="shieldAr" class="shield-ar">تم إيقاف الحماية مؤقتاً من المستخدم</span>
+          <span class="shield-note">تحميل خرائط وموارد ببجي متاح بدون قيود</span>
+        </div>
+        <button type="button" id="btnToggleShield" class="act-btn act-ok lockable" style="min-width: 140px;">
+          RESUME SHIELD
+        </button>
+      </div>
+
+      <div class="cols-2">
+        <div class="kpi-card">
+          <div class="kpi-title">مدة الجلسة <span>SESSION TIME</span></div>
+          <div id="sessionTimer" class="kpi-num">00:16:12</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">حالة الحماية <span>SHIELD MODE</span></div>
+          <div id="shieldStateText" class="kpi-state">PAUSED</div>
+          <div id="blockedCount" class="kpi-sub">محاولات التحديث المصدودة: 0</div>
+        </div>
+      </div>
+
+      <div class="surface">
+        <div class="surface-top">
+          <span class="surface-title">فحص النظام الحي</span>
+          <span class="surface-code">REAL-TIME ANTI-TAC CHECK</span>
+        </div>
+        <div class="check-stack">
+          <div class="check-line">
+            <span>عملية GameLoop_Shield في التاسك مانجر والساعة •</span>
+            <span id="chkProcess" class="pill-err">غير شغالة ✕</span>
+          </div>
+          <div class="check-line">
+            <span>التشغيل التلقائي (نسخة واحدة في Startup) •</span>
+            <span id="chkStartup" class="pill-err">غير مسجل ✕</span>
+          </div>
+          <div class="check-line">
+            <span>قفل مسارات تسطيب TAC + حماية ملفات 32-bit •</span>
+            <span id="chkLockPaths" class="pill-err">غير مقفول ✕</span>
+          </div>
+          <div class="check-line">
+            <span>حظر سيرفرات تحديث TAC (Hosts + Firewall) •</span>
+            <span id="chkBlockHosts" class="pill-err">غير محظور ✕</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button type="button" id="btnHostsFw" class="act-btn act-neutral lockable">حظر التحديثات (Hosts+FW)</button>
+        <button type="button" id="btnAutoStart" class="act-btn act-neutral lockable">ENABLE AUTO START</button>
+        <button type="button" id="btnEnableFullShield" class="act-btn act-ok act-full lockable">
+          تفعيل GameLoop Shield + قفل مسارات TAC + حظر التحديثات
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 3: PATHS & REGISTRY -->
+    <section id="view-paths" class="view">
+      <div class="surface">
+        <div class="surface-top">
+          <span class="surface-title">مسارات المحاكي واللعبة</span>
+          <span id="regTag" class="reg-tag">(5364) حالة الريجستري: مسجل ✓</span>
+        </div>
+
+        <div class="input-box">
+          <label for="pathAssistant">مسار المحاكي واللعبة <span>TxGameAssistant</span></label>
+          <div class="path-pair">
+            <button type="button" class="btn-pick lockable" data-target="pathAssistant">...تصفح</button>
+            <input type="text" id="pathAssistant" class="lockable" value="D:\Gameloop\TxGameAssistant" dir="ltr" />
+          </div>
+        </div>
+
+        <div class="input-box">
+          <label for="pathDownload">مسار الملفات المؤقتة <span>TxGameDownload</span></label>
+          <div class="path-pair">
+            <button type="button" class="btn-pick lockable" data-target="pathDownload">...تصفح</button>
+            <input type="text" id="pathDownload" class="lockable" value="D:\Temp\TxGameDownload" dir="ltr" />
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end;">
+          <button type="button" id="btnDefaultDPaths" class="btn-pick lockable" style="min-width: 190px;">
+            المسارات الافتراضية (D:)
+          </button>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button type="button" id="btnBgShield" class="act-btn act-neutral lockable">تفعيل GameLoop Shield (خلفية)</button>
+        <button type="button" id="btnBgHosts" class="act-btn act-neutral lockable">حظر تحديثات المحاكي (Hosts)</button>
+        <button type="button" id="btnRegAndPaths" class="act-btn act-ok lockable">تسجيل الريجستري والمسارات</button>
+        <button type="button" id="btnPubgShortcut" class="act-btn act-warn lockable">اختصار ببجي (Pubg Mobile.exe)</button>
+        <button type="button" id="btnWipeRegistry" class="act-btn act-danger act-full lockable">
+          حذف الريجستري وبقايا التسطيب بالكامل
+        </button>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer-bar">
+      <span id="statusText">جاهز — تحميل الإعدادات من AppConfig بوضع الضيف.</span>
+      <span id="footerMode" class="footer-code">AppConfig: Guest</span>
+    </footer>
+  </div>
+
+  <!-- Admin Passcode Modal -->
+  <div id="pinModal" class="modal-bg" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+      <h3>تفعيل وضع الأدمن</h3>
+      <p>أدخل رمز الأدمن للسماح بتعديل وحفظ الإعدادات في AppConfig.</p>
+      <input type="password" id="pinField" placeholder="رمز الأدمن (1234)" />
+      <div class="modal-btns">
+        <button type="button" id="pinCancel" class="btn-ghost">إلغاء</button>
+        <button type="button" id="pinConfirm" class="act-btn act-ok" style="padding: 6px 14px;">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "gameloop_console_appconfig_v3";
+      const ADMIN_PASS = "1234";
+
+      const BASE_STATE = {
+        role: "guest",
+        hardware: {
+          cpu: "12th Gen i7-12700",
+          ram: "16GB",
+          gpu: "GTX 1050 Ti 4GB"
+        },
+        emulator: {
+          engine: "DirectX",
+          globalCache: true,
+          renderingCache: true,
+          optimization: true,
+          gpuPriority: true,
+          vsync: false,
+          aa: "Off",
+          cpu: "4 Cores",
+          ram: "Auto",
+          model: "ROG Phone 2",
+          dpi: "480",
+          resolution: "1920 x 1080"
+        },
+        shield: {
+          active: false,
+          blockedUpdates: 0,
+          processRunning: false,
+          autoStartEnabled: false,
+          pathsLocked: false,
+          hostsBlocked: false
+        },
+        paths: {
+          assistant: "D:\\Gameloop\\TxGameAssistant",
+          download: "D:\\Temp\\TxGameDownload",
+          registryRegistered: true,
+          registryCode: "5364"
+        }
+      };
+
+      function cloneBase() {
+        return JSON.parse(JSON.stringify(BASE_STATE));
+      }
+
+      function loadInitial() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return cloneBase();
+          const parsed = JSON.parse(raw);
+          return {
+            ...cloneBase(),
+            ...parsed,
+            hardware: { ...BASE_STATE.hardware, ...(parsed.hardware || {}) },
+            emulator: { ...BASE_STATE.emulator, ...(parsed.emulator || {}) },
+            shield: { ...BASE_STATE.shield, ...(parsed.shield || {}) },
+            paths: { ...BASE_STATE.paths, ...(parsed.paths || {}) }
+          };
+        } catch {
+          return cloneBase();
+        }
+      }
+
+      let state = loadInitial();
+      let elapsedSec = 16 * 60 + 12;
+
+      function isAdmin() {
+        return state.role === "admin";
+      }
+
+      function updateStatus(msg) {
+        document.getElementById("statusText").textContent = msg;
+        document.getElementById("footerMode").textContent = isAdmin() ? "AppConfig: Admin" : "AppConfig: Guest";
+      }
+
+      function persistConfig(eventType = "SAVE_APP_CONFIG", msg = null) {
+        if (!isAdmin()) {
+          updateStatus("وضع الضيف مفعّل: لا يمكن حفظ أو تعديل القيم بدون الأدمن.");
+          return false;
+        }
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+
+        if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function") {
+          window.chrome.webview.postMessage(JSON.stringify({
+            type: eventType,
+            config: {
+              updatedAt: new Date().toISOString(),
+              role: state.role,
+              emulator: state.emulator,
+              shield: state.shield,
+              paths: state.paths
+            }
+          }));
+        }
+
+        updateStatus(msg || "تم حفظ الإعدادات في AppConfig بنجاح.");
+        return true;
+      }
+
+      function applyLockState() {
+        const admin = isAdmin();
+        const badge = document.getElementById("roleBadge");
+        const btn = document.getElementById("roleToggleBtn");
+        const banner = document.getElementById("guestBanner");
+
+        if (admin) {
+          badge.className = "mode-tag admin";
+          badge.textContent = "ADMIN • UNLOCKED";
+          btn.textContent = "قفل كضيف";
+          banner.classList.add("hidden");
+        } else {
+          badge.className = "mode-tag guest";
+          badge.textContent = "GUEST • LOCKED";
+          btn.textContent = "دخول الأدمن";
+          banner.classList.remove("hidden");
+        }
+
+        document.querySelectorAll(".lockable").forEach((el) => {
+          el.classList.toggle("is-locked", !admin);
+          if ("disabled" in el) el.disabled = !admin;
+          el.querySelectorAll("input, select, button").forEach((node) => {
+            node.disabled = !admin;
+          });
+        });
+
+        updateStatus(
+          admin
+            ? "وضع الأدمن نشط: التعديلات متاحة وتُحفظ في AppConfig."
+            : "تم تحميل الإعدادات من AppConfig بوضع الضيف (للقراءة فقط)."
+        );
+      }
+
+      function render() {
+        const hw = state.hardware;
+        document.getElementById("hwStrip").innerHTML = `
+          <span class="hw-chip c1">${esc(hw.cpu)}</span>
+          <span class="hw-chip c2">${esc(hw.ram)}</span>
+          <span class="hw-chip c3">${esc(hw.gpu)}</span>
+        `;
+
+        const em = state.emulator;
+        document.querySelectorAll("#engineGroup .engine-pill").forEach((p) => {
+          p.classList.toggle("active", p.dataset.engine === em.engine);
+        });
+
+        document.getElementById("optGlobalCache").checked = Boolean(em.globalCache);
+        document.getElementById("optRenderingCache").checked = Boolean(em.renderingCache);
+        document.getElementById("optOptimization").checked = Boolean(em.optimization);
+        document.getElementById("optGpuPriority").checked = Boolean(em.gpuPriority);
+        document.getElementById("optVsync").checked = Boolean(em.vsync);
+
+        document.getElementById("optAa").value = em.aa;
+        document.getElementById("optCpu").value = em.cpu;
+        document.getElementById("optRam").value = em.ram;
+        document.getElementById("optModel").value = em.model;
+        document.getElementById("optDpi").value = em.dpi;
+        document.getElementById("optResolution").value = em.resolution;
+
+        const sh = state.shield;
+        const box = document.getElementById("shieldBox");
+        const toggleBtn = document.getElementById("btnToggleShield");
+        const title = document.getElementById("shieldTitle");
+        const ar = document.getElementById("shieldAr");
+        const kpiState = document.getElementById("shieldStateText");
+
+        box.classList.toggle("armed", Boolean(sh.active));
+        if (sh.active) {
+          toggleBtn.textContent = "PAUSE SHIELD";
+          toggleBtn.className = "act-btn act-warn lockable";
+          title.textContent = "SHIELD ACTIVE";
+          ar.textContent = "الحماية نشطة ومفعّلة بالكامل";
+          kpiState.textContent = "ACTIVE";
+          kpiState.className = "kpi-state armed";
+        } else {
+          toggleBtn.textContent = "RESUME SHIELD";
+          toggleBtn.className = "act-btn act-ok lockable";
+          title.textContent = "SHIELD PAUSED";
+          ar.textContent = "تم إيقاف الحماية مؤقتاً من المستخدم";
+          kpiState.textContent = "PAUSED";
+          kpiState.className = "kpi-state";
+        }
+
+        document.getElementById("blockedCount").textContent =
+          `محاولات التحديث المصدودة: ${Number(sh.blockedUpdates || 0)}`;
+
+        setPill("chkProcess", sh.processRunning, "شغالة ✓", "غير شغالة ✕");
+        setPill("chkStartup", sh.autoStartEnabled, "مسجل ✓", "غير مسجل ✕");
+        setPill("chkLockPaths", sh.pathsLocked, "مقفول ✓", "غير مقفول ✕");
+        setPill("chkBlockHosts", sh.hostsBlocked, "محظور ✓", "غير محظور ✕");
+
+        document.getElementById("pathAssistant").value = state.paths.assistant;
+        document.getElementById("pathDownload").value = state.paths.download;
+
+        const regTag = document.getElementById("regTag");
+        if (state.paths.registryRegistered) {
+          regTag.textContent = `(${state.paths.registryCode || "5364"}) حالة الريجستري: مسجل ✓`;
+          regTag.style.background = "var(--ok-bg)";
+          regTag.style.color = "#6ee7b7";
+        } else {
+          regTag.textContent = "حالة الريجستري: غير مسجل ✕";
+          regTag.style.background = "var(--danger-bg)";
+          regTag.style.color = "#fda4af";
+        }
+
+        applyLockState();
+      }
+
+      function setPill(id, ok, okTxt, errTxt) {
+        const el = document.getElementById(id);
+        el.textContent = ok ? okTxt : errTxt;
+        el.className = ok ? "pill-ok" : "pill-err";
+      }
+
+      function esc(v) {
+        return String(v).replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+      }
+
+      // Tabs
+      document.querySelectorAll(".tab-item").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.dataset.tab;
+          document.querySelectorAll(".tab-item").forEach((t) => t.classList.toggle("active", t === tab));
+          document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${target}`));
+        });
+      });
+
+      // Auth Modal
+      const modal = document.getElementById("pinModal");
+      const pinField = document.getElementById("pinField");
+
+      document.getElementById("roleToggleBtn").addEventListener("click", () => {
+        if (isAdmin()) {
+          state.role = "guest";
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+          render();
+        } else {
+          pinField.value = "";
+          modal.classList.add("open");
+          pinField.focus();
+        }
+      });
+
+      document.getElementById("pinCancel").addEventListener("click", () => modal.classList.remove("open"));
+
+      document.getElementById("pinConfirm").addEventListener("click", () => {
+        if (pinField.value.trim() === ADMIN_PASS) {
+          state.role = "admin";
+          modal.classList.remove("open");
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+          render();
+        } else {
+          alert("رمز الأدمن غير صحيح.");
+        }
+      });
+
+      pinField.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") document.getElementById("pinConfirm").click();
+      });
+
+      // Engine & Controls
+      document.querySelectorAll("#engineGroup .engine-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          if (!isAdmin()) return;
+          state.emulator.engine = pill.dataset.engine;
+          render();
+        });
+      });
+
+      [
+        ["optGlobalCache", "globalCache"],
+        ["optRenderingCache", "renderingCache"],
+        ["optOptimization", "optimization"],
+        ["optGpuPriority", "gpuPriority"],
+        ["optVsync", "vsync"]
+      ].forEach(([id, key]) => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          if (!isAdmin()) {
+            e.target.checked = Boolean(state.emulator[key]);
+            return;
+          }
+          state.emulator[key] = e.target.checked;
+        });
+      });
+
+      [
+        ["optAa", "aa"],
+        ["optCpu", "cpu"],
+        ["optRam", "ram"],
+        ["optModel", "model"],
+        ["optDpi", "dpi"],
+        ["optResolution", "resolution"]
+      ].forEach(([id, key]) => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          if (!isAdmin()) {
+            e.target.value = state.emulator[key];
+            return;
+          }
+          state.emulator[key] = e.target.value;
+        });
+      });
+
+      document.querySelectorAll(".model-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          if (!isAdmin()) return;
+          if (chip.dataset.preset === "rog2") {
+            state.emulator.model = "ROG Phone 2";
+            state.emulator.dpi = "480";
+            state.emulator.resolution = "1920 x 1080";
+          } else {
+            state.emulator.model = "ASUS_I001DA";
+            state.emulator.dpi = "320";
+            state.emulator.resolution = "1920 x 1080";
+          }
+          render();
+        });
+      });
+
+      document.getElementById("btnSaveManual").addEventListener("click", () => {
+        persistConfig("SAVE_APP_CONFIG", "تم حفظ إعدادات المحاكي يدوياً في AppConfig.");
+      });
+
+      document.getElementById("btnAutoCyber").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.emulator = {
+          engine: "DirectX+",
+          globalCache: true,
+          renderingCache: true,
+          optimization: true,
+          gpuPriority: true,
+          vsync: false,
+          aa: "Off",
+          cpu: "6 Cores",
+          ram: "4096 MB",
+          model: "ROG Phone 2",
+          dpi: "320",
+          resolution: "1280 x 720"
+        };
+        render();
+        persistConfig("APPLY_CYBER_PRESET", "تم تطبيق إعدادات السايبر وحفظها في AppConfig.");
+      });
+
+      document.getElementById("btnClearShader").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        persistConfig("CLEAR_SHADER_CACHE", "تم إرسال أمر تصفير الشيدر والكاش.");
+      });
+
+      document.getElementById("btnResetControls").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        const keepRole = state.role;
+        state = cloneBase();
+        state.role = keepRole;
+        render();
+        persistConfig("RESET_DEFAULT_CONFIG", "تم إرجاع أزرار التحكم الأصلية.");
+      });
+
+      // Shield Actions
+      document.getElementById("btnToggleShield").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.active = !state.shield.active;
+        state.shield.processRunning = state.shield.active;
+        render();
+        persistConfig("TOGGLE_SHIELD", state.shield.active ? "تم تفعيل GameLoop Shield." : "تم إيقاف GameLoop Shield.");
+      });
+
+      document.getElementById("btnHostsFw").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.hostsBlocked = !state.shield.hostsBlocked;
+        render();
+        persistConfig("TOGGLE_HOSTS_FW", "تم تحديث حظر التحديثات (Hosts + Firewall).");
+      });
+
+      document.getElementById("btnAutoStart").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.autoStartEnabled = !state.shield.autoStartEnabled;
+        render();
+        persistConfig("TOGGLE_AUTO_START", "تم تحديث التشغيل التلقائي.");
+      });
+
+      document.getElementById("btnEnableFullShield").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.active = true;
+        state.shield.processRunning = true;
+        state.shield.autoStartEnabled = true;
+        state.shield.pathsLocked = true;
+        state.shield.hostsBlocked = true;
+        render();
+        persistConfig("ENABLE_FULL_SHIELD", "تم تفعيل الحماية الشاملة وحفظها في AppConfig.");
+      });
+
+      // Paths Actions
+      document.querySelectorAll(".btn-pick").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!isAdmin()) return;
+          const target = btn.dataset.target;
+          if (!target) return;
+          if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function") {
+            window.chrome.webview.postMessage(JSON.stringify({ type: "BROWSE_FOLDER", field: target }));
+          } else {
+            const val = prompt("أدخل المسار:", document.getElementById(target).value);
+            if (val && val.trim()) {
+              document.getElementById(target).value = val.trim();
+              if (target === "pathAssistant") state.paths.assistant = val.trim();
+              if (target === "pathDownload") state.paths.download = val.trim();
+            }
+          }
+        });
+      });
+
+      document.getElementById("pathAssistant").addEventListener("input", (e) => {
+        if (!isAdmin()) return;
+        state.paths.assistant = e.target.value;
+      });
+
+      document.getElementById("pathDownload").addEventListener("input", (e) => {
+        if (!isAdmin()) return;
+        state.paths.download = e.target.value;
+      });
+
+      document.getElementById("btnDefaultDPaths").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.paths.assistant = "D:\\Gameloop\\TxGameAssistant";
+        state.paths.download = "D:\\Temp\\TxGameDownload";
+        render();
+        persistConfig("DEFAULT_D_PATHS", "تم تعيين المسارات الافتراضية على D:.");
+      });
+
+      document.getElementById("btnBgShield").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.active = true;
+        state.shield.processRunning = true;
+        render();
+        persistConfig("BG_SHIELD", "تم تفعيل GameLoop Shield في الخلفية.");
+      });
+
+      document.getElementById("btnBgHosts").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.shield.hostsBlocked = true;
+        render();
+        persistConfig("BG_HOSTS", "تم حظر تحديثات المحاكي عبر Hosts.");
+      });
+
+      document.getElementById("btnRegAndPaths").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        state.paths.assistant = document.getElementById("pathAssistant").value.trim();
+        state.paths.download = document.getElementById("pathDownload").value.trim();
+        state.paths.registryRegistered = true;
+        render();
+        persistConfig("REGISTER_PATHS_REGISTRY", "تم تسجيل الريجستري والمسارات في AppConfig.");
+      });
+
+      document.getElementById("btnPubgShortcut").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        persistConfig("CREATE_PUBG_SHORTCUT", "تم إرسال طلب إنشاء اختصار Pubg Mobile.exe.");
+      });
+
+      document.getElementById("btnWipeRegistry").addEventListener("click", () => {
+        if (!isAdmin()) return;
+        if (!confirm("هل أنت متأكد من حذف الريجستري وبقايا التسطيب بالكامل؟")) return;
+        state.paths.registryRegistered = false;
+        render();
+        persistConfig("WIPE_REGISTRY", "تم إرسال أمر حذف الريجستري وبقايا التسطيب.");
+      });
+
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.addEventListener("message", (event) => {
+          try {
+            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+            if (!data) return;
+            if (data.role === "admin" || data.role === "guest") state.role = data.role;
+            if (data.hardware) state.hardware = { ...state.hardware, ...data.hardware };
+            if (data.config) {
+              if (data.config.emulator) state.emulator = { ...state.emulator, ...data.config.emulator };
+              if (data.config.shield) state.shield = { ...state.shield, ...data.config.shield };
+              if (data.config.paths) state.paths = { ...state.paths, ...data.config.paths };
+            }
+            if (data.folderField && data.folderPath) {
+              if (data.folderField === "pathAssistant") state.paths.assistant = data.folderPath;
+              if (data.folderField === "pathDownload") state.paths.download = data.folderPath;
+            }
+            render();
+          } catch {}
+        });
+      }
+
+      setInterval(() => {
+        elapsedSec += 1;
+        const h = String(Math.floor(elapsedSec / 3600)).padStart(2, "0");
+        const m = String(Math.floor((elapsedSec % 3600) / 60)).padStart(2, "0");
+        const s = String(elapsedSec % 60).padStart(2, "0");
+        document.getElementById("sessionTimer").textContent = `${h}:${m}:${s}`;
+      }, 1000);
+
+      render();
+    })();
+  </script>
+</body>
+</html>
